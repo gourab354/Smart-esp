@@ -80,6 +80,20 @@ void loop() {
 `;
 }
 
+const CORS_HEADERS = {
+  "Access-Control-Allow-Origin": "*",
+  "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
+  "Access-Control-Allow-Headers": "Content-Type",
+};
+
+function jsonCors(data: unknown, status = 200) {
+  return NextResponse.json(data, { status, headers: CORS_HEADERS });
+}
+
+export async function OPTIONS() {
+  return new NextResponse(null, { status: 204, headers: CORS_HEADERS });
+}
+
 function isCloudRuntime(): boolean {
   return Boolean(
     process.env.VERCEL ||
@@ -90,7 +104,7 @@ function isCloudRuntime(): boolean {
 
 export async function GET() {
   if (isCloudRuntime()) {
-    return NextResponse.json({
+    return jsonCors({
       ok: false,
       cloudMode: true,
       ports: [],
@@ -108,29 +122,29 @@ export async function GET() {
       { timeout: 10000 }
     );
     const ports = JSON.parse(stdout || "[]");
-    return NextResponse.json({ ok: true, ports });
+    return jsonCors({ ok: true, ports });
   } catch (err) {
-    return NextResponse.json(
+    return jsonCors(
       {
         ok: false,
         ports: [],
         error: err instanceof Error ? err.message : "Failed to list serial ports",
       },
-      { status: 200 }
+      200
     );
   }
 }
 
 export async function POST(req: NextRequest) {
   if (isCloudRuntime()) {
-    return NextResponse.json(
+    return jsonCors(
       {
         ok: false,
         cloudMode: true,
         error:
           "Vercel cloud servers cannot access your local USB COM port or Wi-Fi LAN. Run `npm run dev` locally on your PC for one-click PlatformIO USB & Wireless OTA flashing.",
       },
-      { status: 200 }
+      200
     );
   }
 
@@ -238,20 +252,20 @@ void loop() {
       }
     );
 
-    return NextResponse.json({
+    return jsonCors({
       ok: true,
       log: `${stdout}\n${stderr}`.trim(),
       generatedMainCpp: mainCpp,
     });
   } catch (err: unknown) {
     const e = err as { stdout?: string; stderr?: string; message?: string };
-    return NextResponse.json(
+    return jsonCors(
       {
         ok: false,
         error: e.message || "PlatformIO upload failed",
         log: `${e.stdout || ""}\n${e.stderr || ""}`.trim(),
       },
-      { status: 200 }
+      200
     );
   }
 }

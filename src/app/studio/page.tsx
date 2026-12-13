@@ -261,6 +261,7 @@ function StudioWorkspace() {
   const [setupError, setSetupError] = useState<string | null>(null);
   const [cloudMode, setCloudMode] = useState(false);
   const [browserPortLabel, setBrowserPortLabel] = useState<string | null>(null);
+  const [espApiUrl, setEspApiUrl] = useState("/api/esp");
 
   // AI Code Chat state
   const [chatInput, setChatInput] = useState("");
@@ -307,17 +308,41 @@ function StudioWorkspace() {
       const data = (await res.json()) as {
         ok: boolean;
         cloudMode?: boolean;
+        error?: string;
         ports: SerialPortInfo[];
       };
-      if (data.cloudMode) {
-        setCloudMode(true);
-      }
+
       if (data.ok && Array.isArray(data.ports)) {
+        setEspApiUrl("/api/esp");
         setCloudMode(false);
         setComPorts(data.ports);
         if (data.ports.length > 0 && !selectedComPort) {
           setSelectedComPort(data.ports[0].port);
         }
+        return;
+      }
+
+      // If deployed on Vercel cloud, try bridging to local dev server on localhost:3000
+      if (data.cloudMode || data.error?.includes("python") || data.error?.includes("ENOENT")) {
+        try {
+          const localRes = await fetch("http://localhost:3000/api/esp");
+          const localData = (await localRes.json()) as {
+            ok: boolean;
+            ports: SerialPortInfo[];
+          };
+          if (localData.ok && Array.isArray(localData.ports)) {
+            setEspApiUrl("http://localhost:3000/api/esp");
+            setCloudMode(false);
+            setComPorts(localData.ports);
+            if (localData.ports.length > 0 && !selectedComPort) {
+              setSelectedComPort(localData.ports[0].port);
+            }
+            return;
+          }
+        } catch {
+          // localhost:3000 bridge not running
+        }
+        setCloudMode(true);
       }
     } catch {
       // ignore
@@ -487,7 +512,7 @@ function StudioWorkspace() {
     ]);
 
     try {
-      const res = await fetch("/api/esp", {
+      const res = await fetch(espApiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -551,7 +576,7 @@ function StudioWorkspace() {
     ]);
 
     try {
-      const res = await fetch("/api/esp", {
+      const res = await fetch(espApiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
