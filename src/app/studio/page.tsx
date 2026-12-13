@@ -250,8 +250,12 @@ function StudioWorkspace() {
 
   // Real hardware USB / OTA state
   const [setupModalOpen, setSetupModalOpen] = useState(false);
-  const [wifiSsid, setWifiSsid] = useState("");
-  const [wifiPassword, setWifiPassword] = useState("");
+  const [wifiSsid, setWifiSsid] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("smartesp_ssid") || "" : ""
+  );
+  const [wifiPassword, setWifiPassword] = useState(() =>
+    typeof window !== "undefined" ? localStorage.getItem("smartesp_pass") || "" : ""
+  );
   const [showPassword, setShowPassword] = useState(false);
   const [comPorts, setComPorts] = useState<SerialPortInfo[]>([]);
   const [selectedComPort, setSelectedComPort] = useState("");
@@ -377,6 +381,15 @@ function StudioWorkspace() {
       // user cancelled port picker
     }
   };
+
+  useEffect(() => {
+    try {
+      if (wifiSsid) localStorage.setItem("smartesp_ssid", wifiSsid);
+      if (wifiPassword) localStorage.setItem("smartesp_pass", wifiPassword);
+    } catch {
+      // ignore
+    }
+  }, [wifiSsid, wifiPassword]);
 
   useEffect(() => {
     if (setupModalOpen) {

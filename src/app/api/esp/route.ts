@@ -35,11 +35,30 @@ function wrapUserCodeWithOta(
     const otaHeader = `#include <Arduino.h>
 #include <WiFi.h>
 #include <ArduinoOTA.h>
+#include <Preferences.h>
 
 static void _smartEspOtaInit() {
   if (WiFi.status() != WL_CONNECTED) {
+    String s = "${safeSsid}";
+    String p = "${safePass}";
+    Preferences prefs;
+    if (s.length() == 0) {
+      prefs.begin("smartesp", true);
+      s = prefs.getString("ssid", "");
+      p = prefs.getString("pass", "");
+      prefs.end();
+    } else {
+      prefs.begin("smartesp", false);
+      prefs.putString("ssid", s);
+      prefs.putString("pass", p);
+      prefs.end();
+    }
     WiFi.mode(WIFI_STA);
-    WiFi.begin("${safeSsid}", "${safePass}");
+    if (s.length() > 0) {
+      WiFi.begin(s.c_str(), p.c_str());
+    } else {
+      WiFi.begin();
+    }
     unsigned long start = millis();
     while (WiFi.status() != WL_CONNECTED && millis() - start < 15000) {
       delay(250);
