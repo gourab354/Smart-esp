@@ -80,8 +80,16 @@ void loop() {
 `;
 }
 
+function isCloudRuntime(): boolean {
+  return Boolean(
+    process.env.VERCEL ||
+      process.env.VERCEL_ENV ||
+      process.cwd().startsWith("/var/task")
+  );
+}
+
 export async function GET() {
-  if (process.env.VERCEL) {
+  if (isCloudRuntime()) {
     return NextResponse.json({
       ok: false,
       cloudMode: true,
@@ -111,7 +119,7 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
-  if (process.env.VERCEL) {
+  if (isCloudRuntime()) {
     return NextResponse.json(
       {
         ok: false,
