@@ -260,7 +260,11 @@ function StudioWorkspace() {
   const [comPorts, setComPorts] = useState<SerialPortInfo[]>([]);
   const [selectedComPort, setSelectedComPort] = useState("");
   const [loadingPorts, setLoadingPorts] = useState(false);
-  const [otaHost, setOtaHost] = useState("smart-esp.local");
+  const [otaHost, setOtaHost] = useState(() =>
+    typeof window !== "undefined"
+      ? localStorage.getItem("smartesp_ota_host") || "smart-esp.local"
+      : "smart-esp.local"
+  );
   const [setupFlashing, setSetupFlashing] = useState(false);
   const [setupDone, setSetupDone] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
@@ -386,10 +390,11 @@ function StudioWorkspace() {
     try {
       if (wifiSsid) localStorage.setItem("smartesp_ssid", wifiSsid);
       if (wifiPassword) localStorage.setItem("smartesp_pass", wifiPassword);
+      if (otaHost) localStorage.setItem("smartesp_ota_host", otaHost);
     } catch {
       // ignore
     }
-  }, [wifiSsid, wifiPassword]);
+  }, [wifiSsid, wifiPassword, otaHost]);
 
   useEffect(() => {
     if (setupModalOpen) {
