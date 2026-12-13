@@ -129,27 +129,40 @@ export async function flashEsp32InBrowser(
     writer.releaseLock();
   }
 
-  // Read a few seconds of serial output to show assigned IP
+  // Read a few seconds of serial output with line buffering to capture full IP
   const reader = port.readable?.getReader();
   if (reader) {
     const decoder = new TextDecoder();
-    const deadline = Date.now() + 6500;
+    const deadline = Date.now() + 8000;
+    let lineBuf = "";
     try {
       while (Date.now() < deadline) {
         const result = await Promise.race([
           reader.read(),
           new Promise<{ value?: Uint8Array; done: boolean }>((resolve) =>
-            setTimeout(() => resolve({ done: true }), 800)
+            setTimeout(() => resolve({ done: true }), 1000)
           ),
         ]);
         if (result.value) {
-          const text = decoder.decode(result.value);
-          for (const line of text.split(/\r?\n/)) {
-            if (line.trim()) cb.onLog(`[ESP32 Serial] ${line.trim()}`);
+          lineBuf += decoder.decode(result.value, { stream: true });
+          const parts = lineBuf.split(/\r?\n/);
+          lineBuf = parts.pop() ?? "";
+          let gotIp = false;
+          for (const line of parts) {
+            const clean = line.trim();
+            if (clean) {
+              cb.onLog(`[ESP32 Serial] ${clean}`);
+              if (clean.includes("CONNECTED!") && clean.includes("IP=")) {
+                gotIp = true;
+              }
+            }
           }
-          if (text.includes("CONNECTED!")) break;
+          if (gotIp) break;
         }
         if (result.done) break;
+      }
+      if (lineBuf.trim()) {
+        cb.onLog(`[ESP32 Serial] ${lineBuf.trim()}`);
       }
     } finally {
       reader.releaseLock();

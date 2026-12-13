@@ -619,21 +619,47 @@ function StudioWorkspace() {
     ]);
 
     try {
-      const res = await fetch(espApiUrl, {
+      const payload = JSON.stringify({
+        action: "ota-flash",
+        soc: activeBoard.soc,
+        boardSlug: activeBoard.slug,
+        otaHost,
+        ssid: wifiSsid,
+        password: wifiPassword,
+        code: codeToFlash,
+        ledPin: activeBoard.gpioLed,
+      });
+
+      let res = await fetch(espApiUrl, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "ota-flash",
-          soc: activeBoard.soc,
-          boardSlug: activeBoard.slug,
-          otaHost,
-          ssid: wifiSsid,
-          password: wifiPassword,
-          code: codeToFlash,
-          ledPin: activeBoard.gpioLed,
-        }),
+        body: payload,
       });
-      const data = (await res.json()) as { ok: boolean; error?: string; log?: string };
+      let data = (await res.json()) as {
+        ok: boolean;
+        cloudMode?: boolean;
+        error?: string;
+        log?: string;
+      };
+
+      if (data.cloudMode && espApiUrl === "/api/esp") {
+        try {
+          res = await fetch("http://localhost:3000/api/esp", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: payload,
+          });
+          data = (await res.json()) as {
+            ok: boolean;
+            cloudMode?: boolean;
+            error?: string;
+            log?: string;
+          };
+          if (!data.cloudMode) setEspApiUrl("http://localhost:3000/api/esp");
+        } catch {
+          // local bridge not running
+        }
+      }
       if (data.log) {
         setPipelineLogs((prev) => [...prev, ...data.log!.split("\n").slice(-18)]);
       }
