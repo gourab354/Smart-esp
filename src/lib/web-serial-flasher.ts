@@ -101,6 +101,14 @@ export async function flashEsp32InBrowser(
 
     cb.onLog("[esptool-js] Flash complete! Hard resetting ESP32...");
     await loader.after("hard_reset");
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    if (msg.includes("Failed to open serial port")) {
+      throw new Error(
+        "COM5 is busy/locked by another tab or app (Arduino IDE / Serial Monitor). Close other tabs/monitors or unplug & replug the USB cable, then try again."
+      );
+    }
+    throw err;
   } finally {
     try {
       await transport.disconnect();
