@@ -259,6 +259,8 @@ function StudioWorkspace() {
   const [setupFlashing, setSetupFlashing] = useState(false);
   const [setupDone, setSetupDone] = useState(false);
   const [setupError, setSetupError] = useState<string | null>(null);
+  const [cloudMode, setCloudMode] = useState(false);
+  const [browserPortLabel, setBrowserPortLabel] = useState<string | null>(null);
 
   // AI Code Chat state
   const [chatInput, setChatInput] = useState("");
@@ -302,8 +304,16 @@ function StudioWorkspace() {
     setLoadingPorts(true);
     try {
       const res = await fetch("/api/esp");
-      const data = (await res.json()) as { ok: boolean; ports: SerialPortInfo[] };
+      const data = (await res.json()) as {
+        ok: boolean;
+        cloudMode?: boolean;
+        ports: SerialPortInfo[];
+      };
+      if (data.cloudMode) {
+        setCloudMode(true);
+      }
       if (data.ok && Array.isArray(data.ports)) {
+        setCloudMode(false);
         setComPorts(data.ports);
         if (data.ports.length > 0 && !selectedComPort) {
           setSelectedComPort(data.ports[0].port);
@@ -313,6 +323,35 @@ function StudioWorkspace() {
       // ignore
     } finally {
       setLoadingPorts(false);
+    }
+  };
+
+  const handleBrowserSerialPair = async () => {
+    setSetupError(null);
+    const nav = navigator as Navigator & {
+      serial?: {
+        requestPort: () => Promise<{
+          getInfo?: () => { usbVendorId?: number; usbProductId?: number };
+        }>;
+      };
+    };
+    if (!nav.serial) {
+      setSetupError("Web Serial requires Chrome or Edge over HTTPS.");
+      return;
+    }
+    try {
+      const port = await nav.serial.requestPort();
+      const info = port.getInfo?.();
+      const label = info?.usbVendorId
+        ? `USB VID:0x${info.usbVendorId.toString(16)} PID:0x${(info.usbProductId ?? 0).toString(16)}`
+        : "Browser USB Serial Port Paired";
+      setBrowserPortLabel(label);
+      setPipelineLogs((prev) => [
+        ...prev,
+        `[Web Serial] Paired ${label} in browser!`,
+      ]);
+    } catch {
+      // user cancelled port picker
     }
   };
 
@@ -999,34 +1038,59 @@ function StudioWorkspace() {
               </div>
 
               <div className="border-4 border-black bg-[#fdfaf6] p-3">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-mono text-xs font-black uppercase text-black">
                     USB COM Port
                   </span>
-                  <button
-                    type="button"
-                    onClick={refreshComPorts}
-                    className="inline-flex items-center gap-1 border-2 border-black bg-white px-2 py-0.5 font-mono text-[10px] font-black uppercase hover:bg-[#ffcc00]"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${loadingPorts ? "animate-spin" : ""}`} />
-                    Scan Ports
-                  </button>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={handleBrowserSerialPair}
+                      className="inline-flex items-center gap-1 border-2 border-black bg-[#ffcc00] px-2 py-0.5 font-mono text-[10px] font-black uppercase hover:bg-[#ffe02a]"
+                    >
+                      <Usb className="h-3 w-3" />
+                      {browserPortLabel ? "Browser USB ✓" : "Pair Browser USB"}
+                    </button>
+                    {!cloudMode && (
+                      <button
+                        type="button"
+                        onClick={refreshComPorts}
+                        className="inline-flex items-center gap-1 border-2 border-black bg-white px-2 py-0.5 font-mono text-[10px] font-black uppercase hover:bg-[#ffcc00]"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${loadingPorts ? "animate-spin" : ""}`} />
+                        Scan Ports
+                      </button>
+                    )}
+                  </div>
                 </div>
-                <select
-                  value={selectedComPort}
-                  onChange={(e) => setSelectedComPort(e.target.value)}
-                  className="mt-2 w-full border-2 border-black bg-white px-2.5 py-2 font-mono text-xs font-bold text-black"
-                >
-                  {comPorts.length === 0 ? (
-                    <option value="">Auto-detect (plug ESP32 in &amp; click Scan Ports)</option>
-                  ) : (
-                    comPorts.map((p) => (
-                      <option key={p.port} value={p.port}>
-                        {p.port} — {p.description || "USB Serial"}
-                      </option>
-                    ))
-                  )}
-                </select>
+                {browserPortLabel && (
+                  <div className="mt-2 border-2 border-black bg-[#dcfce7] px-2.5 py-1 font-mono text-[11px] font-bold text-[#016630]">
+                    Paired: {browserPortLabel}
+                  </div>
+                )}
+                {cloudMode ? (
+                  <div className="mt-2 border-2 border-black bg-[#fefce8] px-2.5 py-2 font-mono text-[11px] font-bold text-black">
+                    Running on Vercel cloud: browser Web Serial can pair your USB port, while
+                    PlatformIO compilation &amp; local COM/OTA flashing require running{" "}
+                    <code>npm run dev</code> locally on your PC.
+                  </div>
+                ) : (
+                  <select
+                    value={selectedComPort}
+                    onChange={(e) => setSelectedComPort(e.target.value)}
+                    className="mt-2 w-full border-2 border-black bg-white px-2.5 py-2 font-mono text-xs font-bold text-black"
+                  >
+                    {comPorts.length === 0 ? (
+                      <option value="">Auto-detect (plug ESP32 in &amp; click Scan Ports)</option>
+                    ) : (
+                      comPorts.map((p) => (
+                        <option key={p.port} value={p.port}>
+                          {p.port} — {p.description || "USB Serial"}
+                        </option>
+                      ))
+                    )}
+                  </select>
+                )}
               </div>
 
               {setupError && (

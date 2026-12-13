@@ -81,6 +81,15 @@ void loop() {
 }
 
 export async function GET() {
+  if (process.env.VERCEL) {
+    return NextResponse.json({
+      ok: false,
+      cloudMode: true,
+      ports: [],
+      error: "Vercel cloud cannot scan local USB ports. Use Browser Web Serial or run `npm run dev` locally.",
+    });
+  }
+
   try {
     const { stdout } = await execFileAsync(
       "python",
@@ -102,6 +111,18 @@ export async function GET() {
 }
 
 export async function POST(req: NextRequest) {
+  if (process.env.VERCEL) {
+    return NextResponse.json(
+      {
+        ok: false,
+        cloudMode: true,
+        error:
+          "Vercel cloud servers cannot access your local USB COM port or Wi-Fi LAN. Run `npm run dev` locally on your PC for one-click PlatformIO USB & Wireless OTA flashing.",
+      },
+      { status: 200 }
+    );
+  }
+
   try {
     const body = (await req.json()) as {
       action: "first-time-usb" | "ota-flash";
