@@ -54,6 +54,7 @@ static void _smartEspOtaInit() {
       prefs.end();
     }
     WiFi.mode(WIFI_STA);
+    WiFi.setSleep(false);
     if (s.length() > 0) {
       WiFi.begin(s.c_str(), p.c_str());
     } else {
@@ -209,7 +210,7 @@ monitor_speed = 115200
           { status: 400 }
         );
       }
-      ini += `upload_protocol = espota\nupload_port = ${targetHost}\n`;
+      ini += `upload_protocol = espota\nupload_port = ${targetHost}\nupload_flags =\n  --timeout=30\n`;
     } else if (body.port) {
       ini += `upload_port = ${body.port}\n`;
     }
