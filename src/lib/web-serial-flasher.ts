@@ -16,7 +16,7 @@ export interface WebSerial {
 
 export interface BrowserFlashCallbacks {
   onLog: (msg: string) => void;
-  onProgress?: (pct: number) => void;
+  onProgress?: (pct: number, stage?: string) => void;
 }
 
 async function fetchBin(url: string): Promise<Uint8Array> {
@@ -67,6 +67,7 @@ export async function flashEsp32InBrowser(
   };
 
   try {
+    cb.onProgress?.(5, "Connecting to ESP32...");
     cb.onLog("[esptool-js] Connecting to ESP32 over USB (hold BOOT if it stalls)...");
     const loader = new ESPLoader({
       transport,
@@ -77,9 +78,14 @@ export async function flashEsp32InBrowser(
 
     const chip = await loader.main();
     cb.onLog(`[esptool-js] Connected! Chip: ${chip}`);
+    cb.onProgress?.(10, `Connected (${chip}) · Writing flash...`);
 
-    const totalSize = bootloader.length + partitions.length + firmware.length;
-    const baseOffsets = [0, bootloader.length, bootloader.length + partitions.length];
+    const partNames = ["Bootloader (1/3)", "Partitions (2/3)", "OTA Firmware (3/3)"];
+    const partWeights = [
+      { start: 10, span: 10 },
+      { start: 20, span: 5 },
+      { start: 25, span: 68 },
+    ];
 
     await loader.writeFlash({
       fileArray: [
@@ -92,13 +98,15 @@ export async function flashEsp32InBrowser(
       flashFreq: "40m",
       eraseAll: false,
       compress: true,
-      reportProgress(fileIndex, written) {
-        const done = (baseOffsets[fileIndex] ?? 0) + written;
-        const pct = Math.min(100, Math.round((done / totalSize) * 100));
-        cb.onProgress?.(pct);
+      reportProgress(fileIndex, written, total) {
+        const w = partWeights[fileIndex] ?? { start: 25, span: 68 };
+        const ratio = total > 0 ? Math.min(1, written / total) : 0;
+        const pct = Math.min(93, Math.round(w.start + ratio * w.span));
+        cb.onProgress?.(pct, `Flashing ${partNames[fileIndex] ?? "firmware"}...`);
       },
     });
 
+    cb.onProgress?.(95, "Hard resetting ESP32...");
     cb.onLog("[esptool-js] Flash complete! Hard resetting ESP32...");
     await loader.after("hard_reset");
   } catch (err) {
@@ -118,6 +126,7 @@ export async function flashEsp32InBrowser(
   }
 
   // Provision Wi-Fi credentials over 115200 baud Serial right after reset
+  cb.onProgress?.(97, `Saving Wi-Fi "${ssid}" to NVS...`);
   cb.onLog(`[Wi-Fi Provisioning] Sending SSID "${ssid}" to ESP32 NVS...`);
   await new Promise((r) => setTimeout(r, 1200));
 
@@ -175,5 +184,6 @@ export async function flashEsp32InBrowser(
     // ignore
   }
 
+  cb.onProgress?.(100, "Complete!");
   return port;
 }

@@ -272,6 +272,7 @@ function StudioWorkspace() {
   const [browserPortLabel, setBrowserPortLabel] = useState<string | null>(null);
   const [pairedSerialPort, setPairedSerialPort] = useState<WebSerialPort | null>(null);
   const [flashProgress, setFlashProgress] = useState<number | null>(null);
+  const [flashStage, setFlashStage] = useState<string>("Preparing...");
   const [espApiUrl, setEspApiUrl] = useState("/api/esp");
 
   // AI Code Chat state
@@ -537,7 +538,10 @@ function StudioWorkspace() {
                 setOtaHost(ipMatch[1]);
               }
             },
-            onProgress: (pct) => setFlashProgress(pct),
+            onProgress: (pct, stage) => {
+              setFlashProgress(pct);
+              if (stage) setFlashStage(stage);
+            },
           },
           pairedSerialPort
         );
@@ -564,6 +568,17 @@ function StudioWorkspace() {
       }
       return;
     }
+
+    setFlashProgress(10);
+    setFlashStage("Compiling OTA Bootloader (PlatformIO)...");
+    const pioTicker = setInterval(() => {
+      setFlashProgress((prev) => {
+        if (prev === null || prev >= 90) return prev;
+        const next = prev + 4;
+        if (next >= 45) setFlashStage("Uploading via USB (esptool)...");
+        return next;
+      });
+    }, 900);
 
     setPipelineLogs((prev) => [
       ...prev,
@@ -602,11 +617,14 @@ function StudioWorkspace() {
       }
 
       if (!data.ok) {
+        setFlashProgress(null);
         setSetupError(
           data.error ||
             "Upload failed. Make sure your ESP32 is plugged in via USB and no other Serial Monitor is using the COM port."
         );
       } else {
+        setFlashProgress(100);
+        setFlashStage("Flashed 100% — Ready for Wireless OTA!");
         setSetupDone(true);
         if (activeDevice) {
           flashDeviceFirmware(
@@ -619,8 +637,10 @@ function StudioWorkspace() {
         }
       }
     } catch (e) {
+      setFlashProgress(null);
       setSetupError(e instanceof Error ? e.message : "Network error calling /api/esp");
     } finally {
+      clearInterval(pioTicker);
       setSetupFlashing(false);
     }
   };
@@ -1206,14 +1226,14 @@ function StudioWorkspace() {
               </div>
 
               {flashProgress !== null && (
-                <div className="border-4 border-black bg-white p-2">
-                  <div className="mb-1 flex justify-between font-mono text-[11px] font-black uppercase">
-                    <span>Flashing via Web Serial (esptool-js)</span>
-                    <span>{flashProgress}%</span>
+                <div className="border-4 border-black bg-white p-2.5 shadow-[4px_4px_0px_0px_#000000]">
+                  <div className="mb-1.5 flex justify-between font-mono text-[11px] font-black uppercase">
+                    <span className="truncate pr-2">{flashStage}</span>
+                    <span className="shrink-0 bg-[#ffcc00] border border-black px-1.5">{flashProgress}%</span>
                   </div>
-                  <div className="h-3 w-full border-2 border-black bg-[#fdfaf6]">
+                  <div className="h-4 w-full border-2 border-black bg-[#fdfaf6]">
                     <div
-                      className="h-full bg-[#00c758] transition-all"
+                      className="h-full bg-[#00c758] transition-all duration-200"
                       style={{ width: `${flashProgress}%` }}
                     />
                   </div>
