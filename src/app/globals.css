@@ -1,0 +1,125 @@
+@import "tailwindcss";
+
+:root {
+  --color-neo-bg: #fdfaf6;
+  --color-neo-surface: #ffffff;
+  --color-neo-primary: #ff3b30;
+  --color-neo-secondary: #ffcc00;
+  --color-neo-accent: #007aff;
+  --color-neo-dark: #1c1c1e;
+  --color-neo-text: #000000;
+}
+
+@theme inline {
+  --color-background: var(--color-neo-bg);
+  --color-foreground: var(--color-neo-text);
+  --font-sans: var(--font-geist-sans);
+  --font-mono: var(--font-geist-mono);
+}
+
+html,
+body {
+  background-color: #fdfaf6;
+  color: #000000;
+  font-family: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  scroll-behavior: smooth;
+}
+
+::selection {
+  background-color: #ff3b30;
+  color: #ffffff;
+}
+
+.neo-card {
+  background-color: #ffffff;
+  border: 4px solid #000000;
+  border-radius: 0;
+  box-shadow: 6px 6px 0px 0px #000000;
+  transition: all 0.2s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.neo-input {
+  width: 100%;
+  background-color: #ffffff;
+  border: 4px solid #000000;
+  border-radius: 0;
+  padding: 0.65rem 1rem;
+  font-weight: 500;
+  color: #000000;
+  box-shadow: 4px 4px 0px 0px #000000;
+  outline: none;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.neo-input:focus {
+  background-color: #fefce8;
+  box-shadow: 0 0 0 4px color-mix(in oklab, #ff3b30 30%, transparent);
+}
+
+.neo-btn,
+.neo-btn-secondary,
+.neo-btn-accent,
+.neo-btn-white {
+  cursor: pointer;
+  border: 4px solid #000000;
+  border-radius: 0;
+  padding: 0.65rem 1.25rem;
+  font-weight: 800;
+  text-transform: uppercase;
+  box-shadow: 6px 6px 0px 0px #000000;
+  transition: all 0.15s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.neo-btn {
+  background-color: #ff3b30;
+  color: #ffffff;
+}
+
+.neo-btn-secondary {
+  background-color: #ffcc00;
+  color: #000000;
+}
+
+.neo-btn-accent {
+  background-color: #007aff;
+  color: #ffffff;
+}
+
+.neo-btn-white {
+  background-color: #ffffff;
+  color: #000000;
+}
+
+.neo-btn:active,
+.neo-btn-secondary:active,
+.neo-btn-accent:active,
+.neo-btn-white:active {
+  transform: translate(4px, 4px);
+  box-shadow: 0 0 #0000;
+}
+
+.shadow-neo {
+  box-shadow: 6px 6px 0px 0px #000000;
+}
+
+.shadow-neo-sm {
+  box-shadow: 4px 4px 0px 0px #000000;
+}
+
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+
+::-webkit-scrollbar-track {
+  background: #fdfaf6;
+  border-left: 2px solid #000000;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #000000;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #ff3b30;
+}
