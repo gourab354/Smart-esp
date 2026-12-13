@@ -1,0 +1,158 @@
+"use client";
+
+import { ESPLoader, Transport } from "esptool-js";
+
+export interface WebSerialPort {
+  readable: ReadableStream<Uint8Array> | null;
+  writable: WritableStream<Uint8Array> | null;
+  open: (options: { baudRate: number }) => Promise<void>;
+  close: () => Promise<void>;
+  getInfo?: () => { usbVendorId?: number; usbProductId?: number };
+}
+
+export interface WebSerial {
+  requestPort: () => Promise<WebSerialPort>;
+}
+
+export interface BrowserFlashCallbacks {
+  onLog: (msg: string) => void;
+  onProgress?: (pct: number) => void;
+}
+
+async function fetchBin(url: string): Promise<Uint8Array> {
+  const res = await fetch(url);
+  if (!res.ok) {
+    throw new Error(`Failed to fetch ${url} (${res.status})`);
+  }
+  const buf = await res.arrayBuffer();
+  return new Uint8Array(buf);
+}
+
+export async function flashEsp32InBrowser(
+  ssid: string,
+  password: string,
+  cb: BrowserFlashCallbacks,
+  existingPort?: WebSerialPort | null
+): Promise<WebSerialPort> {
+  const nav = navigator as Navigator & { serial?: WebSerial };
+  if (!nav.serial) {
+    throw new Error("Web Serial is not supported in this browser. Use Chrome or Edge.");
+  }
+
+  const port = existingPort ?? (await nav.serial.requestPort());
+  if (port.readable || port.writable) {
+    try {
+      await port.close();
+    } catch {
+      // ignore if already closing
+    }
+  }
+
+  cb.onLog("[WebSerial] Loading prebuilt ESP32 OTA bootloader binaries...");
+  const [bootloader, partitions, firmware] = await Promise.all([
+    fetchBin("/firmware/esp32/bootloader.bin"),
+    fetchBin("/firmware/esp32/partitions.bin"),
+    fetchBin("/firmware/esp32/firmware.bin"),
+  ]);
+
+  const transport = new Transport(port as unknown as ConstructorParameters<typeof Transport>[0], true);
+  const terminal = {
+    clean() {},
+    writeLine(data: string) {
+      if (data.trim()) cb.onLog(data.trim());
+    },
+    write(data: string) {
+      if (data.trim()) cb.onLog(data.trim());
+    },
+  };
+
+  try {
+    cb.onLog("[esptool-js] Connecting to ESP32 over USB (hold BOOT if it stalls)...");
+    const loader = new ESPLoader({
+      transport,
+      baudrate: 115200,
+      romBaudrate: 115200,
+      terminal,
+    });
+
+    const chip = await loader.main();
+    cb.onLog(`[esptool-js] Connected! Chip: ${chip}`);
+
+    const totalSize = bootloader.length + partitions.length + firmware.length;
+    const baseOffsets = [0, bootloader.length, bootloader.length + partitions.length];
+
+    await loader.writeFlash({
+      fileArray: [
+        { data: bootloader, address: 0x1000 },
+        { data: partitions, address: 0x8000 },
+        { data: firmware, address: 0x10000 },
+      ],
+      flashSize: "keep",
+      flashMode: "dio",
+      flashFreq: "40m",
+      eraseAll: false,
+      compress: true,
+      reportProgress(fileIndex, written) {
+        const done = (baseOffsets[fileIndex] ?? 0) + written;
+        const pct = Math.min(100, Math.round((done / totalSize) * 100));
+        cb.onProgress?.(pct);
+      },
+    });
+
+    cb.onLog("[esptool-js] Flash complete! Hard resetting ESP32...");
+    await loader.after("hard_reset");
+  } finally {
+    try {
+      await transport.disconnect();
+    } catch {
+      // ignore
+    }
+  }
+
+  // Provision Wi-Fi credentials over 115200 baud Serial right after reset
+  cb.onLog(`[Wi-Fi Provisioning] Sending SSID "${ssid}" to ESP32 NVS...`);
+  await new Promise((r) => setTimeout(r, 1200));
+
+  await port.open({ baudRate: 115200 });
+  const writer = port.writable?.getWriter();
+  if (writer) {
+    const payload = `WIFI_CFG:${JSON.stringify({ ssid, pass: password })}\n`;
+    await writer.write(new TextEncoder().encode(payload));
+    writer.releaseLock();
+  }
+
+  // Read a few seconds of serial output to show assigned IP
+  const reader = port.readable?.getReader();
+  if (reader) {
+    const decoder = new TextDecoder();
+    const deadline = Date.now() + 6500;
+    try {
+      while (Date.now() < deadline) {
+        const result = await Promise.race([
+          reader.read(),
+          new Promise<{ value?: Uint8Array; done: boolean }>((resolve) =>
+            setTimeout(() => resolve({ done: true }), 800)
+          ),
+        ]);
+        if (result.value) {
+          const text = decoder.decode(result.value);
+          for (const line of text.split(/\r?\n/)) {
+            if (line.trim()) cb.onLog(`[ESP32 Serial] ${line.trim()}`);
+          }
+          if (text.includes("CONNECTED!")) break;
+        }
+        if (result.done) break;
+      }
+    } finally {
+      reader.releaseLock();
+    }
+  }
+
+  try {
+    await port.close();
+  } catch {
+    // ignore
+  }
+
+  return port;
+}

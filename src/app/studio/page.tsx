@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { BOARDS, PROJECTS, ProjectFile } from "@/data/esphub-data";
 import { useEspHub } from "@/context/EspHubContext";
+import { flashEsp32InBrowser, WebSerial, WebSerialPort } from "@/lib/web-serial-flasher";
 
 interface SerialPortInfo {
   port: string;
@@ -261,6 +262,8 @@ function StudioWorkspace() {
   const [setupError, setSetupError] = useState<string | null>(null);
   const [cloudMode, setCloudMode] = useState(false);
   const [browserPortLabel, setBrowserPortLabel] = useState<string | null>(null);
+  const [pairedSerialPort, setPairedSerialPort] = useState<WebSerialPort | null>(null);
+  const [flashProgress, setFlashProgress] = useState<number | null>(null);
   const [espApiUrl, setEspApiUrl] = useState("/api/esp");
 
   // AI Code Chat state
@@ -353,13 +356,7 @@ function StudioWorkspace() {
 
   const handleBrowserSerialPair = async () => {
     setSetupError(null);
-    const nav = navigator as Navigator & {
-      serial?: {
-        requestPort: () => Promise<{
-          getInfo?: () => { usbVendorId?: number; usbProductId?: number };
-        }>;
-      };
-    };
+    const nav = navigator as Navigator & { serial?: WebSerial };
     if (!nav.serial) {
       setSetupError("Web Serial requires Chrome or Edge over HTTPS.");
       return;
@@ -370,6 +367,7 @@ function StudioWorkspace() {
       const label = info?.usbVendorId
         ? `USB VID:0x${info.usbVendorId.toString(16)} PID:0x${(info.usbProductId ?? 0).toString(16)}`
         : "Browser USB Serial Port Paired";
+      setPairedSerialPort(port);
       setBrowserPortLabel(label);
       setPipelineLogs((prev) => [
         ...prev,
@@ -503,7 +501,52 @@ function StudioWorkspace() {
 
     setSetupFlashing(true);
     setSetupDone(false);
+    setFlashProgress(null);
     setRightTab("pipeline");
+
+    // Use pure-browser esptool-js Web Serial when in cloudMode OR when user paired Browser USB
+    if (cloudMode || pairedSerialPort) {
+      try {
+        setFlashProgress(0);
+        const usedPort = await flashEsp32InBrowser(
+          ssid,
+          wifiPassword,
+          {
+            onLog: (msg) => {
+              setPipelineLogs((prev) => [...prev, msg]);
+              const ipMatch = msg.match(/IP=([0-9.]+)/);
+              if (ipMatch?.[1]) {
+                setOtaHost(ipMatch[1]);
+              }
+            },
+            onProgress: (pct) => setFlashProgress(pct),
+          },
+          pairedSerialPort
+        );
+        setPairedSerialPort(usedPort);
+        setBrowserPortLabel("Browser USB Serial Port Paired");
+        setSetupDone(true);
+        if (activeDevice) {
+          flashDeviceFirmware(
+            activeDevice.id,
+            "smart-esp-ota-bootloader",
+            `Wi-Fi: ${ssid}`,
+            797280,
+            `[${new Date().toISOString().slice(11, 19)}] I (webserial_flash) Flashed via esptool-js & provisioned Wi-Fi "${ssid}"!`
+          );
+        }
+      } catch (e) {
+        setSetupError(
+          e instanceof Error
+            ? e.message
+            : "Browser Web Serial flash failed. Hold BOOT while connecting if it stalls."
+        );
+      } finally {
+        setSetupFlashing(false);
+      }
+      return;
+    }
+
     setPipelineLogs((prev) => [
       ...prev,
       `[1st Time Setup] Compiling & uploading via PlatformIO to ${
@@ -1095,9 +1138,9 @@ function StudioWorkspace() {
                 )}
                 {cloudMode ? (
                   <div className="mt-2 border-2 border-black bg-[#fefce8] px-2.5 py-2 font-mono text-[11px] font-bold text-black">
-                    Running on Vercel cloud: browser Web Serial can pair your USB port, while
-                    PlatformIO compilation &amp; local COM/OTA flashing require running{" "}
-                    <code>npm run dev</code> locally on your PC.
+                    Cloud Mode (Browser Web Serial): Click <strong>Pair Browser USB</strong> or
+                    click <strong>Flash 1st-Time Firmware</strong> below — <code>esptool-js</code>{" "}
+                    will flash your ESP32 directly from Chrome/Edge and save your Wi-Fi!
                   </div>
                 ) : (
                   <select
@@ -1117,6 +1160,21 @@ function StudioWorkspace() {
                   </select>
                 )}
               </div>
+
+              {flashProgress !== null && (
+                <div className="border-4 border-black bg-white p-2">
+                  <div className="mb-1 flex justify-between font-mono text-[11px] font-black uppercase">
+                    <span>Flashing via Web Serial (esptool-js)</span>
+                    <span>{flashProgress}%</span>
+                  </div>
+                  <div className="h-3 w-full border-2 border-black bg-[#fdfaf6]">
+                    <div
+                      className="h-full bg-[#00c758] transition-all"
+                      style={{ width: `${flashProgress}%` }}
+                    />
+                  </div>
+                </div>
+              )}
 
               {setupError && (
                 <div className="border-4 border-black bg-[#ffe2e2] px-3 py-2 font-mono text-xs font-bold text-[#9f0712]">
