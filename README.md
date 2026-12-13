@@ -1,5 +1,7 @@
 # smart-esp — In-Browser ESP32 Studio, AI Code Chat & Wireless OTA
 
+**Live Website:** [https://smartesp.vercel.app/](https://smartesp.vercel.app/) · **Web Studio:** [https://smartesp.vercel.app/studio](https://smartesp.vercel.app/studio)
+
 **smart-esp** is a Neo-Brutalist Next.js web platform for programming, simulating, and wirelessly OTA-flashing ESP32 boards directly from your browser — with **PlatformIO** integration (`1st Time Setup` over USB + `espota` over Wi-Fi) and an **AI Code Chat** assistant.
 
 ---
