@@ -101,8 +101,11 @@ export async function GET() {
   try {
     const { stdout } = await execFileAsync(
       "python",
-      ["-m", "platformio", "device", "list", "--json-output"],
-      { timeout: 15000 }
+      [
+        "-c",
+        "import json, serial.tools.list_ports; print(json.dumps([{'port': p.device, 'description': p.description, 'hwid': p.hwid} for p in serial.tools.list_ports.comports()]))",
+      ],
+      { timeout: 10000 }
     );
     const ports = JSON.parse(stdout || "[]");
     return NextResponse.json({ ok: true, ports });
@@ -228,6 +231,10 @@ void loop() {
         cwd: BUILD_DIR,
         timeout: 180000,
         maxBuffer: 1024 * 1024 * 4,
+        env: {
+          ...process.env,
+          PLATFORMIO_SETTING_ENABLE_TELEMETRY: "0",
+        },
       }
     );
 
